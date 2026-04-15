@@ -1,231 +1,144 @@
-# llm-bench — Rust Benchmark Generation Pipeline
+# llm-bench
 
-Automatically generate and enhance `criterion` benchmarks for Rust crates
-using a local LLM via [Ollama](https://ollama.ai).
+Generate Rust benchmarks and integration tests with an LLM.
 
-Based on techniques from **RUG** (Georgia Tech, 2025) and **LLMDFA** (NeurIPS 2024):
-
-- Bottom-up type context construction (RUG §IV-A)
-- LLM → compile → retry loop with error feedback (RUG §V-B)
-- Structured decomposed prompts to reduce hallucination (LLMDFA §3)
+Entry point: `auto.py`
 
 ---
 
-## Architecture
+## What it does
 
-```mermaid
-  flowchart LR;
-      100_crates --> Manual_Bench_Check --> LLM_AUTO_Enhance_+_Generate_Benches --> LLM_bench_fix_feedback --> LLM_AUTO_Enhance_+_Generate_Benches;
-      LLM_AUTO_Enhance_+_Generate_Benches --> Final_LLM_Benches;
-
-```
+- Discovers public API functions from `cargo doc` output
+- Generates or enhances benchmarks
+- Generates integration tests in batches
+- Validates generated code with Cargo
+- Optionally runs a coverage-first gate (tests first, then benches)
 
 ---
 
-## Setup
+## Basic usage
 
 ```bash
-# 1. Install Ollama
-curl -fsSL https://ollama.ai/install.sh | sh   # Linux/macOS
-# Or download from https://ollama.ai for Windows
-
-# 2. Pull a model (pick one)
-ollama pull deepseek-coder-v2:16b    # best quality, needs ~10GB VRAM
-ollama pull qwen2.5-coder:14b        # strong Rust, ~9GB VRAM
-ollama pull codellama:13b            # reliable fallback, ~8GB VRAM
-ollama pull codellama:7b             # fast, lower quality, ~5GB VRAM
-
-# 3. Start Ollama (if not running as a service)
-ollama serve
-
-# 4. Clone this repo + install Python deps (none required beyond stdlib)
-git clone <this_repo>
-cd rug_bench
+python auto.py --crate-path /path/to/crate
 ```
+
+This uses defaults:
+- backend: `ollama`
+- mode: `all`
+- retries: `3`
 
 ---
 
-## Quickstart
+## Common commands
 
-### Single function
+### 1) Dry run (plan only)
 
 ```bash
-# Generate a new benchmark
-python pipeline.py \
-  --crate-path /path/to/my_crate \
-  --target-fn "encoder::encode" \
-  --model deepseek-coder-v2:16b
-
-# Enhance an existing benchmark
-python pipeline.py \
-  --crate-path /path/to/my_crate \
-  --target-fn "parser::parse" \
-  --mode enhance
-
-# Dry run — see what context + prompt would be sent
-python pipeline.py \
-  --crate-path /path/to/my_crate \
-  --target-fn "compress::lz4" \
-  --dry-run
+python auto.py --crate-path /path/to/crate --dry-run
 ```
 
-### Batch mode (multiple crates/functions)
+### 2) Run everything (tests + benches)
 
 ```bash
-# Edit targets.example.json with your crates and functions
-cp targets.example.json my_targets.json
-# ... edit my_targets.json ...
-
-python batch.py --config my_targets.json --model deepseek-coder-v2:16b
+python auto.py --crate-path /path/to/crate --only all
 ```
 
-## Architecture
-
-```
-pipeline.py          ← entry point, orchestrates the flow
-├── context_builder.py   ← extracts signals from crate (source, docs, README, benches)
-├── ollama_client.py     ← HTTP wrapper for Ollama's /api/generate endpoint
-├── prompt_templates.py  ← structured prompts for generate / enhance / fix modes
-└── validator.py         ← cargo bench --no-run + smoke test loop
-```
-
-### Pipeline flow
-
-```
-Crate path + target fn
-        │
-        ▼
-  ContextBuilder
-  ├── parse Cargo.toml
-  ├── extract README perf claims
-  ├── find function in source (sig + body + doc comment)
-  ├── resolve type context (bottom-up, like RUG)
-  ├── parse rustdoc examples / complexity hints / panics
-  └── find existing bench (→ enhance mode)
-        │
-        ▼
-  PromptTemplates
-  ├── generate()  — Case A: new bench from scratch
-  ├── enhance()   — Case B: two-step analyze-then-add
-  └── fix()       — retry: feed compiler error back
-        │
-        ▼
-  OllamaClient.generate()
-        │
-        ▼
-  BenchmarkValidator
-  ├── compile_check() — cargo bench --no-run
-  └── smoke_test()    — cargo bench -- --test
-        │
-        ▼
-  Write to benches/<fn>_bench.rs
-```
-
----
-
-## How mode detection works
-
-`--mode auto` (default):
-
-- If `benches/` contains a file mentioning the target function → **enhance**
-- Otherwise → **generate**
-
----
-
-## Getting rustdoc JSON (optional but recommended)
-
-If you have Rust nightly installed, the pipeline automatically generates
-richer doc context:
+### 3) Only generate integration tests
 
 ```bash
-rustup install nightly
-# Then run pipeline normally — it detects nightly automatically
+python auto.py --crate-path /path/to/crate --only test
 ```
 
-Without nightly, doc comments are extracted directly from source (`///` comments),
-which works well for most crates.
-
----
-
-## Adding to Cargo.toml manually
-
-If you don't have `cargo` in PATH during generation, add criterion yourself:
-
-```toml
-[dev-dependencies]
-criterion = { version = "0.5", features = ["html_reports"] }
-
-[[bench]]
-name = "my_bench"
-harness = false
-```
-
----
-
-## Limitations and next steps
-
-Current limitations:
-
-- Type context resolution is regex-based (not full semantic analysis like RUG)
-  → For complex trait hierarchies, you may need to manually add type hints to the prompt
-- No fuzzing integration yet (planned: feed bench inputs to cargo-fuzz)
-- No coverage measurement (planned: llvm-cov integration)
-
-Good next steps to build on this:
-
-1. **Integrate `syn`-based AST parsing** (via a small Rust helper binary) for
-   accurate type dependency graphs — the regex approach misses some cases
-2. **Add fuzzing harness transformer** (RUG §IV-B): auto-convert generated benches
-   to `bolero` fuzz targets
-3. **Coverage feedback loop**: run `cargo llvm-cov` after generation, re-prompt
-   for uncovered branches
-4. **Cache type resolutions**: same type appearing in multiple functions should
-   only be resolved once (RUG's token-saving strategy, §V-D)
-
----
-
-## Autonomous mode (`auto.py`)
-
-Run across an entire crate without specifying individual functions:
+### 4) Only generate missing benchmarks
 
 ```bash
-# Full autonomous run — discovers, plans, confirms, then executes
-python auto.py --crate-path ./my_crate
-
-# Skip confirmation prompt
-python auto.py --crate-path ./my_crate --yes
-
-# Only generate new benches (skip enhancement of existing ones)
-python auto.py --crate-path ./my_crate --only generate
-
-# Only enhance existing thin benches
-python auto.py --crate-path ./my_crate --only enhance
-
-# Dry run — see the work plan without calling the LLM
-python auto.py --crate-path ./my_crate --dry-run
-
-# Limit to first 5 functions (good for testing)
-python auto.py --crate-path ./my_crate --limit 5
-
-# Skip specific functions
-python auto.py --crate-path ./my_crate --skip-fn new --skip-fn clone
+python auto.py --crate-path /path/to/crate --only generate
 ```
 
-### How it classifies functions
+### 5) Only enhance existing thin benchmarks
 
-`discovery.py` scans `src/` and `benches/` and assigns each public function one of:
+```bash
+python auto.py --crate-path /path/to/crate --only enhance
+```
 
-| Action     | Condition                                                                                           |
-| ---------- | --------------------------------------------------------------------------------------------------- |
-| `generate` | Function appears in `src/` but no bench file mentions it                                            |
-| `enhance`  | Bench exists but is thin: missing `black_box`, <3 input variants, no `BenchmarkId`, no `Throughput` |
-| `skip`     | Bench looks complete — nothing to do                                                                |
+### 6) Skip confirmation prompt
 
-Functions named `new`, `default`, `clone`, `fmt`, `from`, `into` and other trait
-boilerplate are always skipped.
+```bash
+python auto.py --crate-path /path/to/crate --yes
+```
 
-### Output
+### 7) Limit work for quick tests
 
-- New benches → `benches/<module_fn>_bench.rs`
-- Enhanced benches → appended to the existing file (with dated separator comment)
-- Run report → `bench_report.json` in the crate root
+```bash
+python auto.py --crate-path /path/to/crate --limit 5
+```
+
+### 8) Skip specific function names
+
+```bash
+python auto.py --crate-path /path/to/crate --skip-fn new --skip-fn clone
+```
+
+---
+
+## Backend selection
+
+### Ollama (default)
+
+```bash
+python auto.py --crate-path /path/to/crate --llm-backend ollama --model qwen3.5:9b
+```
+
+### OpenAI
+
+```bash
+export OPENAI_API_KEY="your_key"
+python auto.py --crate-path /path/to/crate --llm-backend openai --openai-model gpt-5.4-mini
+```
+
+---
+
+## Coverage gate flags
+
+Coverage gate runs first by default.
+
+- test coverage is checked first
+- if test coverage is low, bench coverage is checked
+- test generation is triggered only when both are low
+
+Tune thresholds:
+
+```bash
+python auto.py \
+  --crate-path /path/to/crate \
+  --min-test-coverage 70 \
+  --min-bench-coverage 50
+```
+
+Disable gate:
+
+```bash
+python auto.py --crate-path /path/to/crate --no-coverage-gate
+```
+
+---
+
+## Output files
+
+- Generated benchmarks: `benches/*_bench.rs`
+- Generated tests: `tests/*_test.rs`
+- Failed generated tests: `generated_test_failures/*_FAILED.rs`
+- Run report: `<crate>/bench_report.json` (or custom via `--report`)
+
+---
+
+## Full example
+
+```bash
+python auto.py \
+  --crate-path benchmarks/getrandom-0.3.2 \
+  --only all \
+  --llm-backend openai \
+  --openai-model gpt-5.4-mini \
+  --yes
+```

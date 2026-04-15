@@ -139,25 +139,25 @@ def main():
             oscar_test_glob="integ_*",
         )
         if coverage_gate.ok:
-            print(f"  Decision: {coverage_gate.reason}")
             if coverage_gate.test_result is not None:
                 t = coverage_gate.test_result
                 if t.ok:
                     print(
-                        f"  Test coverage:  {t.percent:.1f}% "
-                        f"({t.lines_covered}/{t.lines_total} lines, gaps={len(t.gaps or [])})"
+                        f"  [tests] coverage: {t.lines_covered}/{t.lines_total} "
+                        f"lines ({t.percent:.1f}%), gaps={len(t.gaps or [])}"
                     )
                 else:
-                    print(f"  Test coverage:  unavailable ({t.error})")
+                    print(f"  [tests] coverage: unavailable ({t.error})")
             if coverage_gate.bench_result is not None:
                 b = coverage_gate.bench_result
                 if b.ok:
                     print(
-                        f"  Bench coverage: {b.percent:.1f}% "
-                        f"({b.lines_covered}/{b.lines_total} lines, gaps={len(b.gaps or [])})"
+                        f"  [benches] coverage: {b.lines_covered}/{b.lines_total} "
+                        f"lines ({b.percent:.1f}%), gaps={len(b.gaps or [])}"
                     )
                 else:
-                    print(f"  Bench coverage: unavailable ({b.error})")
+                    print(f"  [benches] coverage: unavailable ({b.error})")
+            print(f"  Decision: {coverage_gate.reason}")
             use_oscar_test_methods = coverage_gate.should_generate_tests
             if use_oscar_test_methods:
                 print("  -> Both test+bench coverage are low. Will use Oscar test methods.")
