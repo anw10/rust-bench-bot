@@ -1,0 +1,2 @@
+docs/* linguist-vendored
+docs/criterion/** linguist-generated=true -diff

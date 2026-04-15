@@ -1,0 +1,46 @@
+{
+  "crate": "/Users/arsalan/Documents/GitHub/rust-bench-bot/benchmarks/hashbrown-0.16.1",
+  "backend": "openai",
+  "model": "gpt-5.4-mini",
+  "started": "2026-04-12T23:21:16.573787",
+  "elapsed_seconds": 354.827381,
+  "ok": 3,
+  "failed": 2,
+  "results": [
+    {
+      "fn": "hashbrown::DefaultHashBuilder",
+      "action": "test_generate",
+      "ok": true,
+      "message": "Generated hashbrown_DefaultHashBuilder_test.rs",
+      "output": "/Users/arsalan/Documents/GitHub/rust-bench-bot/benchmarks/hashbrown-0.16.1/tests/hashbrown_DefaultHashBuilder_test.rs"
+    },
+    {
+      "fn": "hashbrown::DefaultHasher",
+      "action": "test_generate",
+      "ok": false,
+      "message": "Failed to compile after 3 attempts",
+      "output": "/Users/arsalan/Documents/GitHub/rust-bench-bot/benchmarks/hashbrown-0.16.1/tests/hashbrown_DefaultHasher_test_FAILED.rs"
+    },
+    {
+      "fn": "hashbrown::HashMap",
+      "action": "test_generate",
+      "ok": true,
+      "message": "Generated hashbrown_HashMap_test.rs",
+      "output": "/Users/arsalan/Documents/GitHub/rust-bench-bot/benchmarks/hashbrown-0.16.1/tests/hashbrown_HashMap_test.rs"
+    },
+    {
+      "fn": "hashbrown::HashSet",
+      "action": "test_generate",
+      "ok": false,
+      "message": "Failed to compile after 3 attempts",
+      "output": "/Users/arsalan/Documents/GitHub/rust-bench-bot/benchmarks/hashbrown-0.16.1/tests/hashbrown_HashSet_test_FAILED.rs"
+    },
+    {
+      "fn": "hashbrown::HashTable",
+      "action": "test_generate",
+      "ok": true,
+      "message": "Generated hashbrown_HashTable_test.rs",
+      "output": "/Users/arsalan/Documents/GitHub/rust-bench-bot/benchmarks/hashbrown-0.16.1/tests/hashbrown_HashTable_test.rs"
+    }
+  ]
+}
