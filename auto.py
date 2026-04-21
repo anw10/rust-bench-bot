@@ -144,7 +144,9 @@ def main():
                 if t.ok:
                     print(
                         f"  [tests] coverage: {t.lines_covered}/{t.lines_total} "
-                        f"lines ({t.percent:.1f}%), gaps={len(t.gaps or [])}"
+                        f"lines ({t.percent:.1f}%), "
+                        f"api={t.api_covered}/{t.api_total} ({t.api_percent:.1f}%), "
+                        f"gaps={len(t.gaps or [])}"
                     )
                 else:
                     print(f"  [tests] coverage: unavailable ({t.error})")
@@ -153,16 +155,22 @@ def main():
                 if b.ok:
                     print(
                         f"  [benches] coverage: {b.lines_covered}/{b.lines_total} "
-                        f"lines ({b.percent:.1f}%), gaps={len(b.gaps or [])}"
+                        f"lines ({b.percent:.1f}%), "
+                        f"api={b.api_covered}/{b.api_total} ({b.api_percent:.1f}%), "
+                        f"gaps={len(b.gaps or [])}"
                     )
                 else:
                     print(f"  [benches] coverage: unavailable ({b.error})")
-            print(f"  Decision: {coverage_gate.reason}")
+
             use_oscar_test_methods = coverage_gate.should_generate_tests
             if use_oscar_test_methods:
-                print("  -> Both test+bench coverage are low. Will use Oscar test methods.")
+                print("  Decision: generate tests (both test+bench coverage are low)")
+                if args.verbose:
+                    print(f"  [detail] {coverage_gate.reason}")
             else:
-                print("  -> Oscar test method generation not required by coverage gate.")
+                print("  Decision: skip additional test generation from coverage gate")
+                if args.verbose:
+                    print(f"  [detail] {coverage_gate.reason}")
         else:
             print(f"  [warn] Coverage gate unavailable: {coverage_gate.reason}")
 
@@ -256,8 +264,6 @@ def main():
     ok_count = sum(1 for r in report if r["ok"])
     fail_count = len(report) - ok_count
 
-    coverage_report = _coverage_gate_to_dict(coverage_gate)
-
     print(f"\n[3/3] Complete in {elapsed:.0f}s")
     print(f"  Generated/enhanced: {ok_count}")
     print(f"  Failed:             {fail_count}")
@@ -276,7 +282,6 @@ def main():
                 "ok": ok_count,
                 "failed": fail_count,
                 "results": report,
-                "coverage_gaps": coverage_report,
                 "coverage_gate": _coverage_gate_to_dict(coverage_gate),
             },
             f,
@@ -640,6 +645,9 @@ def _coverage_gate_to_dict(gate):
             "percent": gate.test_result.percent,
             "lines_covered": gate.test_result.lines_covered,
             "lines_total": gate.test_result.lines_total,
+            "api_covered": gate.test_result.api_covered,
+            "api_total": gate.test_result.api_total,
+            "api_percent": gate.test_result.api_percent,
             "gap_count": len(gate.test_result.gaps or []),
             "gaps": gate.test_result.gaps or [],
             "error": gate.test_result.error,
@@ -650,6 +658,9 @@ def _coverage_gate_to_dict(gate):
             "percent": gate.bench_result.percent,
             "lines_covered": gate.bench_result.lines_covered,
             "lines_total": gate.bench_result.lines_total,
+            "api_covered": gate.bench_result.api_covered,
+            "api_total": gate.bench_result.api_total,
+            "api_percent": gate.bench_result.api_percent,
             "gap_count": len(gate.bench_result.gaps or []),
             "gaps": gate.bench_result.gaps or [],
             "error": gate.bench_result.error,

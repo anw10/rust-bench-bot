@@ -28,6 +28,9 @@ class CoverageRunResult:
     percent: float = 0.0
     lines_covered: int = 0
     lines_total: int = 0
+    api_covered: int = 0
+    api_total: int = 0
+    api_percent: float = 0.0
     covered_functions: set[str] | None = None
     gaps: list[str] | None = None
     error: str = ""
@@ -93,12 +96,14 @@ def run_coverage_gate(
     )
     if test_res.ok:
         test_res.gaps = sorted(public_api - (test_res.covered_functions or set()))
+        _annotate_api_coverage(test_res, public_api)
     test_good = test_res.ok and test_res.percent >= min_test_coverage
 
     # 2) benchmark coverage (always compute so report has both summaries)
     bench_res = _run_llvm_cov(crate_path, mode="benches")
     if bench_res.ok:
         bench_res.gaps = sorted(public_api - (bench_res.covered_functions or set()))
+        _annotate_api_coverage(bench_res, public_api)
     bench_good = bench_res.ok and bench_res.percent >= min_bench_coverage
 
     # 3) generate tests only if both are not good
@@ -262,3 +267,15 @@ def _extract_covered_functions(data: dict) -> set[str]:
             if simple:
                 covered.add(simple)
     return covered
+
+
+def _annotate_api_coverage(result: CoverageRunResult, public_api: set[str]) -> None:
+    """Populate API coverage metrics on a run result."""
+    covered = result.covered_functions or set()
+    total = len(public_api)
+    hit = len(public_api & covered)
+    pct = (hit / total * 100.0) if total > 0 else 0.0
+
+    result.api_total = total
+    result.api_covered = hit
+    result.api_percent = pct
